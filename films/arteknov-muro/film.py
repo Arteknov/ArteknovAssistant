@@ -3,6 +3,7 @@
 One wall of 2304 cells plays every role: brick, mapped facade, sensor, light, code, name.
   python film.py --sheet out/sheet.png
   python film.py --movie out/picture.mp4
+Add --vertical for the 1080x1920 reel. It shares the clock and the score, not the layout.
 """
 import argparse, math, os, subprocess, sys
 from functools import lru_cache
@@ -16,11 +17,14 @@ SKILL = os.environ.get("CINETIC", str(HERE.parents[1] / ".claude/skills/cinetic-
 sys.path.insert(0, SKILL + "/scripts")
 from lettering import shape  # noqa: E402
 
-W, H, FPS, SECONDS = 1920, 1080, 60, 18
-C, COLS, ROWS = 30, 64, 36
+V = "--vertical" in sys.argv
+W, H = (1080, 1920) if V else (1920, 1080)
+FPS, SECONDS, C = 60, 18, 30
+COLS, ROWS = W // C, H // C
 BEBAS, MONO = str(HERE / "fonts/Bebas.ttf"), str(HERE / "fonts/DMMono.ttf")
 WHITE, GREEN, BLUE = np.array([255, 255, 255.]), np.array([15, 206, 131.]), np.array([105, 143, 255.])
 SIZE = 190
+U, GROUND, STRIDE, PACE = (96, 1560, 105, 230) if V else (108, 1010, 165, 500)   # figure
 
 gx, gy = np.meshgrid((np.arange(COLS) + .5) * C, (np.arange(ROWS) + .5) * C)
 GRID = np.stack([gx.ravel(), gy.ravel()], 1)
@@ -38,15 +42,16 @@ def bump(x, w): return np.exp(-(x / w) ** 2)
 
 # ---------------------------------------------------------------- body
 def centre(t):
+    if V: return 1290 - 560 * out(t, 3.9, 5.2) - 30 * ease(t, 5, 7.6) - 270 * ease(t, 7.75, 9.3) + 40 * ease(t, 9.3, 11)
     return 1960 - 560 * out(t, 3.9, 5.2) - 40 * ease(t, 5, 7.6) - 880 * ease(t, 7.75, 9.3) + 40 * ease(t, 9.3, 11)
 
 
 def body(t):
     """Joints of a dancer. Order: head neck shL shR elL elR wrL wrR hipL hipR knL knR anL anR."""
-    u, x, g = 108, centre(t), 1010
+    u, x, g = U, centre(t), GROUND
     v = (centre(t + .03) - centre(t - .03)) / .06
-    walk = min(1, abs(v) / 500)
-    p = centre(t) / 165 * math.pi * .5
+    walk = min(1, abs(v) / PACE)
+    p = centre(t) / STRIDE * math.pi * .5
     beat = abs(math.sin(math.pi * t)) * .16 * (1 - walk)
     lean = np.clip(v / 6000, -.22, .22)
     hip = np.array([x, g - (4.0 - beat) * u])
@@ -82,11 +87,11 @@ BONES = [(1, 2, .3), (1, 3, .3), (2, 4, .3), (3, 5, .3), (4, 6, .24), (5, 7, .24
 def body_field(t):
     """Signed distance in pixels from every cell to the silhouette."""
     j = body(t)
-    d = np.hypot(*(GRID - j[0]).T) - 58
+    d = np.hypot(*(GRID - j[0]).T) - 58 * U / 108
     for a, b, r in BONES:
         v = j[b] - j[a]
         q = np.clip(((GRID - j[a]) @ v) / max(v @ v, 1e-6), 0, 1)
-        d = np.minimum(d, np.hypot(*(GRID - j[a] - q[:, None] * v).T) - r * 108)
+        d = np.minimum(d, np.hypot(*(GRID - j[a] - q[:, None] * v).T) - r * U)
     return d
 
 
@@ -106,7 +111,7 @@ def flow():
         vy = np.sin(x * 1.5 - a) + .7 * np.sin(x * 2.7 + y * 1.1 - a)
         # leaves along the arms raised at 11.0
         g = out(t, -.05, .5 + 1) * (1 + 1.5 * bump(t - 1.5, .28))
-        d = GRID - np.array([560, 420]); d = d / (np.hypot(*d.T)[:, None] + 60)
+        d = GRID - np.array([470, 1080] if V else [560, 420]); d = d / (np.hypot(*d.T)[:, None] + 60)
         burst = 900 * math.exp(-t * 4.2)
         p = p + (np.stack([vx, vy], 1) * 300 * g * (.65 + .7 * R1[:, None]) + d * burst) / 120
         track.append(p.copy())
@@ -121,10 +126,10 @@ def flow_at(t):
 @lru_cache(1)
 def home():
     """Give every cell a place inside the letters, sorted so paths cross little."""
-    mark = shape(BEBAS, "ARTEKNOV", tracking=.03).place(400, W / 2, 500, align=.5, center_ink=True)
+    mark = shape(BEBAS, "ARTEKNOV", tracking=.03).place(275 if V else 400, W / 2, 860 if V else 500, align=.5, center_ink=True)
     l, tp, r, b = mark.ink
     best = None
-    for step in np.arange(16, 6, -.1):
+    for step in np.arange(16, 4, -.1):
         xs, ys = np.meshgrid(np.arange(l + step / 2, r, step), np.arange(tp + step / 2, b, step))
         q = [(x, y) for x, y in zip(xs.ravel(), ys.ravel()) if mark.path.contains(float(x), float(y))]
         if len(q) >= N:
@@ -166,7 +171,40 @@ def service(c, t, a, b, text, x=120, y=960):
 BASE = 605
 
 
+# Reel lines: text, size, baseline, enters, leaves, colour. A line that replaces another takes its slot.
+REEL = [("ESTO", 300, 800, -.5, 3.62, WHITE), ("ES", 300, 1040, -.2, 1.72, WHITE), ("ERA", 300, 1040, 1.72, 3.66, GREEN),
+        ("UN MURO", 300, 1280, 0, 3.7, WHITE), ("TE", 250, 510, 4.25, 7.6, WHITE), ("VE", 250, 707, 4.35, 5.76, WHITE),
+        ("RESPONDE", 250, 707, 5.76, 7.64, GREEN), ("TE SIGUE", 250, 510, 8.7, 10.72, WHITE), ("CON LUZ", 250, 707, 8.82, 10.76, WHITE),
+        ("NUNCA", 300, 890, 11.4, 13.6, WHITE), ("SE REPITE", 300, 1130, 11.52, 13.64, WHITE)]
+LEFT = 90
+LABELS = [(2.2, 3.95, "Video mapping"), (4.75, 5.98, "Visión artificial"), (6.12, 7.9, "Instalaciones interactivas"),
+          (9.35, 11, "Diseño lumínico"), (12, 13.95, "Arte generativo")]
+
+
+def reel_words(c, t):
+    for text, size, base, a, b, color in REEL:
+        if a <= t < b + .4:
+            swap = text in ("ERA", "RESPONDE")
+            k = ease(t, a, a + .28) if swap else out(t, a, a + .45)
+            clip_word(c, text, LEFT, base, size, 1 - k - ease(t, b, b + (.28 if text in ("ES", "VE") else .36)), color=color)
+    for a, b, text in LABELS: service(c, t, a, b, text, x=LEFT, y=272)
+
+
+def reel_quiet(t, pts):
+    q = np.zeros(len(pts))
+    rows = [(base - size * .7, base, LEFT + width(text, size), out(t, a - .1, a + .3) * (1 - ease(t, b, b + .36)))
+            for text, size, base, a, b, _ in REEL]
+    rows += [(240, 278, LEFT + 34 + shape(MONO, x).width(40), out(t, a - .1, a + .2) * (1 - ease(t, b - .2, b))) for a, b, x in LABELS]
+    for top, bottom, right, g in rows:
+        if g > 0:
+            dx = np.maximum(np.maximum(LEFT - 14 - pts[:, 0], pts[:, 0] - right - 14), 0)
+            dy = np.maximum(np.maximum(top - 12 - pts[:, 1], pts[:, 1] - bottom - 12), 0)
+            q = np.maximum(q, g * np.exp(-(np.hypot(dx, dy) / 28) ** 2))
+    return q
+
+
 def words(c, t):
+    if V: return reel_words(c, t)
     sp = width("A A") - width("AA")
     # A. One verb changes. The phrase holds, the wall does not.
     if t < 4.2:
@@ -209,6 +247,7 @@ def words(c, t):
 
 def quiet(t, pts):
     """Leave a dark, still place under the line being read."""
+    if V: return reel_quiet(t, pts)
     def box(l, r, a):
         dx = np.maximum(np.maximum(l - pts[:, 0], pts[:, 0] - r), 0)
         dy = np.maximum(np.abs(pts[:, 1] - 540) - 90, 0)
@@ -235,12 +274,12 @@ def cells(t):
     pos, size = GRID.copy(), np.full(N, C - 3.)
     col = np.tile(WHITE, (N, 1)); lift = np.zeros(N)
     lum = .085 + .035 * R1
-    lum *= out(t, 0, .9)
+    lum *= out(t, -.35 if V else 0, .9)   # a reel needs a first frame
 
     # A. projected facade: a front leaves the changed verb, then shapes turn on the beat
     a = 1 - ease(t, 3.7, 4.2)
     if t >= 1.95 and a > 0:
-        r = np.hypot(x - 860, (y - 540) * 1.15); front = (t - 1.97) * 1900
+        r = np.hypot(x - (260 if V else 860), (y - (940 if V else 540)) * 1.15); front = (t - 1.97) * 1900
         on = np.clip((front - r) / 110, 0, 1)
         edge = bump(r - front, 95)
         bx, by = np.floor(x / 120), np.floor(y / 120)
@@ -249,7 +288,7 @@ def cells(t):
             n %= 4
             if n == 0: return ((bx + by) % 2)
             if n == 1: return (np.floor((x + y) / 120) % 3 == 0) * 1.
-            if n == 2: return (np.floor(np.maximum(abs(x - 960), abs(y - 540)) / 90) % 2)
+            if n == 2: return (np.floor(np.maximum(abs(x - W / 2), abs(y - H / 2)) / 90) % 2)
             return (np.floor((x - y) / 150) % 2 == 0) * 1.
         m = pat(i - 1) * (1 - f) + pat(i) * f
         lift = lift + a * (on * m * .55 + edge * .8)
@@ -276,7 +315,7 @@ def cells(t):
                 lift = lift + ring * .8; lum = lum + ring * .8
                 col = col + (GREEN - col) * (ring * (1 - inside)).clip(0, 1)[:, None]
         # C. three beams keep the figure
-        lum = lum + beams_on(t, x, y) * .5
+        lum = lum + beams_on(t, x, y) * (.24 if V else .5)
     q = quiet(t, pos)
     lift = lift * (1 - q); lum = lum * (1 - .93 * q)
 
@@ -307,7 +346,7 @@ def cells(t):
 
 def beam_geo(t):
     j = body(t); tgt = (j[8] + j[9]) / 2
-    for i, x0 in enumerate((260, 960, 1660)):
+    for i, x0 in enumerate((60, 540, 1020) if V else (260, 960, 1660)):
         lag = body(t - .05 * (i + 1)); tg = (lag[8] + lag[9]) / 2
         yield np.array([x0, -80.]), tg + [0, 150], 200
 
@@ -364,7 +403,7 @@ def draw_wall(c, t):
             v = e - o; L = np.hypot(*v); v = v / L; n = np.array([-v[1], v[0]]); f = o + v * L * 1.18
             path = sk.Path.Polygon([sk.Point(*map(float, q)) for q in (o - n * 16, o + n * 16, f + n * w, f - n * w)], True)
             sh = sk.GradientShader.MakeLinear([sk.Point(*map(float, o)), sk.Point(*map(float, f))],
-                                              [sk.Color(190, 208, 255, int(105 * g)), sk.Color(105, 143, 255, int(14 * g))])
+                                              [sk.Color(190, 208, 255, int((80 if V else 105) * g)), sk.Color(105, 143, 255, int((5 if V else 14) * g))])
             c.drawPath(path, sk.Paint(AntiAlias=True, Shader=sh, BlendMode=sk.BlendMode.kPlus,
                                       MaskFilter=sk.MaskFilter.MakeBlur(sk.kNormal_BlurStyle, 7)))
 
@@ -402,9 +441,11 @@ def picture(i, samples=4):
     words(can, t)
     if t > 15:
         _, _, mark = home(); ink(can, mark.path, ease(t, 15.0, 15.25))
-        a = shape(MONO, "Experiencias inmersivas y sistemas en tiempo real").place(40, W / 2, 745, align=.5, center_ink=True)
-        b = shape(MONO, "arteknov.com").place(40, W / 2, 815, align=.5, center_ink=True)
-        ink(can, a.path, ease(t, 15.4, 15.75)); ink(can, b.path, ease(t, 15.9, 16.2), GREEN)
+        tag = [("Experiencias inmersivas", 1040), ("y sistemas en tiempo real", 1095)] if V else \
+              [("Experiencias inmersivas y sistemas en tiempo real", 745)]
+        for text, y in tag: ink(can, shape(MONO, text).place(40, W / 2, y, align=.5, center_ink=not V).path, ease(t, 15.4, 15.75))
+        b = shape(MONO, "arteknov.com").place(40, W / 2, 1190 if V else 815, align=.5, center_ink=True)
+        ink(can, b.path, ease(t, 15.9, 16.2), GREEN)
     return surf[..., :3].copy()
 
 
@@ -412,15 +453,16 @@ def job(i): return picture(i).tobytes()
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--movie"); ap.add_argument("--sheet")
+    ap = argparse.ArgumentParser(); ap.add_argument("--movie"); ap.add_argument("--sheet"); ap.add_argument("--vertical", action="store_true")
     ap.add_argument("--at", type=float, nargs="*"); a = ap.parse_args()
     if a.sheet:
         import cv2
         ts = a.at or [.9, 1.85, 2.2, 3.3, 4.3, 5.4, 6.15, 7.2, 8.3, 10.2, 11.15, 12.8, 14.1, 14.6, 15.15, 17]
-        im = [cv2.resize(picture(round(t * FPS)), (960, 540), interpolation=cv2.INTER_AREA) for t in ts]
-        while len(im) % 2: im.append(im[0] * 0)
+        im = [cv2.resize(picture(round(t * FPS)), (W // 2, H // 2), interpolation=cv2.INTER_AREA) for t in ts]
+        n = 4 if V else 2
+        while len(im) % n: im.append(im[0] * 0)
         Path(a.sheet).parent.mkdir(parents=True, exist_ok=True)
-        cv2.imwrite(a.sheet, np.vstack([np.hstack(im[k:k + 2]) for k in range(0, len(im), 2)])[..., ::-1])
+        cv2.imwrite(a.sheet, np.vstack([np.hstack(im[k:k + n]) for k in range(0, len(im), n)])[..., ::-1])
     if a.movie:
         Path(a.movie).parent.mkdir(parents=True, exist_ok=True)
         flow(); home()
