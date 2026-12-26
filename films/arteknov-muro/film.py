@@ -425,7 +425,7 @@ def main():
         Path(a.movie).parent.mkdir(parents=True, exist_ok=True)
         flow(); home()
         enc = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-            "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-threads", "2",
+            "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1", "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-threads", "2",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", a.movie], stdin=subprocess.PIPE)
         with Pool(4) as pool:
             for k, b in enumerate(pool.imap(job, range(FPS * SECONDS), chunksize=2)):
