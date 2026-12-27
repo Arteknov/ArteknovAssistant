@@ -1,6 +1,6 @@
 # Arteknov, relieve
 
-Video de servicios de 20 s en bucle, según la guía «Línea visual Arteknov». Sustituye a `arteknov-muro`, que no la sigue.
+Video de servicios de 20 s en bucle, según la guía «Línea visual Arteknov».
 
 Este repositorio es público, así que faltan a propósito dos cosas que hay que copiar aquí antes de generar el video, desde la página «Cursos Arteknov enero»:
 

@@ -14,6 +14,5 @@ No subir el motor de relieve (`motor.js`), las obras en video, precios de provee
 
 ## Videos
 - `films/arteknov-relieve/`: **versión vigente**. 20 s en bucle a 96 BPM. `./build.sh v` hace el reel y `./build.sh h` el horizontal. Su README dice qué archivos privados copiar antes.
-- `films/arteknov-muro/`: versión descartada, no sigue la guía. No usarla como referencia visual.
 - Skill de motion design: `.claude/skills/cinetic-studio/`. Donde contradiga la guía de Arteknov, manda la guía.
 - Los MP4 no se guardan en git. La música hay que escucharla antes de publicar: las herramientas solo miden el volumen.
