@@ -1,0 +1,41 @@
+<!DOCTYPE html><meta charset="utf-8"><style>
+@font-face{font-family:Inter;src:url(brand/Inter-Regular.otf)}
+*{box-sizing:border-box;margin:0}html,body{background:#000;overflow:hidden}
+#p{position:relative;overflow:hidden;background:#000;color:#fff;font:400 30px/1.2 "Helvetica Neue",Inter,sans-serif;letter-spacing:-.015em}
+#o{position:absolute;left:0;top:0;overflow:hidden}#o canvas{display:block}
+#o:after{content:"";position:absolute;inset:auto 0 0;height:15%;background:linear-gradient(transparent,#000)}
+#logo{position:absolute}.t{position:absolute;inset:0;opacity:0}
+h1{position:absolute;font-weight:400;letter-spacing:-.05em;line-height:.98}
+dl{position:absolute}dl div{display:flex;border-top:1px solid #333}dl div:last-child{border-bottom:1px solid #333}dt{color:#b4b4b4;flex:none}dd{margin:0}
+.v{width:1080px;height:1920px}.v #o{width:1080px;height:1344px}.v #logo{left:54px;top:120px;width:92px}
+.v h1{left:50px;bottom:462px;font-size:74px}.v dl{left:54px;right:54px;top:1486px;font-size:29px}.v dl div{padding:10px 0 11px}.v dt{width:190px}
+.h{width:1920px;height:1080px}.h #o{width:1920px;height:756px}.h #logo{left:80px;top:60px;width:120px}
+.h h1{left:74px;top:806px;font-size:92px}.h dl{left:900px;right:80px;top:816px;font-size:32px}.h dl div{padding:17px 0 18px}.h dt{width:220px}
+</style><div id="p"><div id="o"></div><img id="logo" src="brand/arteknov-white.svg"><div id="ts"></div></div>
+<script src="motor.js"></script><script>
+// 20 s a 96 BPM: 8 compases, 2 por obra. Todo depende de t, y t=20 es igual a t=0.
+const V=location.hash==='#v',D=20,OBRAS=['fuga','organismo','tunel','cauce'];
+const TX=[['Arte<br>generativo',[['Hecho con','Código que cambia en vivo'],['Para','Pantallas, proyección o web']]],
+['Instalaciones<br>interactivas',[['Responden','Al público, en tiempo real'],['Con','Sensores, cámaras y visión artificial']]],
+['Video<br>Mapping',[['Sobre','Arquitectura, objetos y escenografías'],['Contenido','A la medida de la superficie']]],
+['Cotiza<br>tu proyecto',[['Servicios','Instalaciones, mapping, luz y visuales'],['Web','arteknov.com']]]];
+document.getElementById('p').className=V?'v':'h';
+document.getElementById('ts').innerHTML=TX.map(([h,d])=>`<div class="t"><h1>${h}</h1><dl>${d.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div>`).join('');
+// cámara [altura, cabeceo, giro, alabeo, relieve, túnel], una clave cada 2.5 s
+const K=V?[[3.2,-1.12,0,0,.03,0],[2.0,-.72,.14,.08,.8,0],[1.45,-.56,.2,.12,1,0],[1.7,-.62,-.16,-.1,.95,0],[.75,-.3,-.06,.04,.5,.62],[0,0,.1,.26,.3,1],[.35,-.12,-.1,-.12,.4,.85],[2.1,-.76,-.12,-.08,.85,0]]
+:[[2.7,-1.05,0,0,.03,0],[1.8,-.62,.14,.06,.8,0],[1.25,-.44,.2,.1,1,0],[1.5,-.5,-.16,-.08,.95,0],[.7,-.24,-.06,.04,.5,.62],[0,0,.1,.24,.3,1],[.35,-.1,-.1,-.12,.4,.85],[1.9,-.64,-.12,-.06,.85,0]];
+const cr=(a,b,c,d,f)=>b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
+const key=(t,n)=>{const c=t/2.5,i=Math.floor(c),g=k=>K[(k+8)%8][n];return cr(g(i-1),g(i),g(i+1),g(i+2),c-i)};
+const M=Motor(V?1080:1920,V?1344:756,420,680);document.getElementById('o').append(M.c);
+const cl=(x,a,b)=>Math.max(a,Math.min(b,x)),ultimo={};let NF={};
+const sube=async(i,n,t)=>{const k=Math.floor(((t/D*NF[n].v)%1)*NF[n].n+1e-6)%NF[n].n,id=n+k;if(ultimo[i]===id)return;const im=new Image();im.src=`frames/${n}/${String(k+1).padStart(4,'0')}.jpg`;await im.decode();M.sube(i,im);ultimo[i]=id};
+// exposición por obra: Organismo y Cauce son más oscuras que Fuga
+const EX=[1,1.55,1.15,1.35],luz=t=>{const s=Math.floor(t/5),w=t/5-s,f=cl((w-.62)/.38,0,1);return EX[s]+(EX[(s+1)%4]-EX[s])*f*f*(3-2*f)};
+window.cuadro=async t=>{t=((t%D)+D)%D;const s=Math.floor(t/5),w=t/5-s;await sube(0,OBRAS[s],t);await sube(1,OBRAS[(s+1)%4],t);
+ const g=t%2.5,F=cl(key(t,5),0,1);
+ M.dibuja({x:0,y:key(t,0),pit:key(t,1),yaw:key(t,2),rol:key(t,3),fov:V?68:58,F,H:Math.max(.02,key(t,4)*(1+.22*Math.exp(-(t%.625)*7)*cl(t,0,1)*cl(D-t,0,1))),P:cl((w-.62)/.38,0,1),Z:t/D*32,FZ:.8,G:cl(F*4,0,1),BE:.8*Math.exp(-g*1.5)*Math.min(1,g*12),BR:g,MX:.075});
+ M.c.style.filter=`brightness(${(luz(t)+.28*cl(1-key(t,4)/.6,0,1)*(1-cl(key(t,5)*4,0,1))).toFixed(3)})`;
+ // el texto no se mueve: solo cambia mientras una obra entra en la otra
+ document.querySelectorAll('.t').forEach((e,i)=>{const d=((t-i*5+D+10)%D)-10;e.style.opacity=cl((d+.3)/.25,0,1)*(1-cl((d-4.4)/.3,0,1))});return true};
+window.listo=async nf=>{NF=nf;await document.fonts.load('30px Inter');await document.getElementById('logo').decode();return true};
+</script>
