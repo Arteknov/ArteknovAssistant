@@ -5,7 +5,7 @@ One wall of 2304 cells plays every role: brick, mapped facade, sensor, light, co
   python film.py --movie out/picture.mp4
 Add --vertical for the 1080x1920 reel. It shares the clock and the score, not the layout.
 """
-import argparse, math, os, subprocess, sys
+import argparse, math, os, re, subprocess, sys
 from functools import lru_cache
 from multiprocessing import Pool
 from pathlib import Path
@@ -123,17 +123,32 @@ def flow_at(t):
     return f[i] + (f[i + 1] - f[i]) * (k - i)
 
 
+class Logo:
+    """The Arteknov logo, from brand/arteknov-white.svg (absolute M L Q C Z only), centred at x, y."""
+    def __init__(self, wide, x, y):
+        d = re.search(r' d="([^"]+)"', (HERE / "brand/arteknov-white.svg").read_text())[1]
+        p = sk.Path(); p.setFillType(sk.PathFillType.kEvenOdd)
+        for verb, nums in re.findall(r"([MLQCZ])([^MLQCZ]*)", d):
+            getattr(p, {"M": "moveTo", "L": "lineTo", "Q": "quadTo", "C": "cubicTo", "Z": "close"}[verb])(*map(float, nums.split()))
+        b = p.computeTightBounds(); k = wide / b.width()
+        self.path = sk.Path()
+        p.transform(sk.Matrix.MakeAll(k, 0, x - b.centerX() * k, 0, k, y - b.centerY() * k, 0, 0, 1), self.path)
+        b = self.path.computeTightBounds(); self.ink = (b.left(), b.top(), b.right(), b.bottom())
+
+
 @lru_cache(1)
 def home():
-    """Give every cell a place inside the letters, sorted so paths cross little."""
-    mark = shape(BEBAS, "ARTEKNOV", tracking=.03).place(275 if V else 400, W / 2, 860 if V else 500, align=.5, center_ink=True)
+    """Give every cell a place inside the logo, sorted so paths cross little."""
+    mark = Logo(*((900, W / 2, 800) if V else (960, W / 2, 430)))
     l, tp, r, b = mark.ink
-    best = None
-    for step in np.arange(16, 4, -.1):
+
+    def inside(step):
         xs, ys = np.meshgrid(np.arange(l + step / 2, r, step), np.arange(tp + step / 2, b, step))
-        q = [(x, y) for x, y in zip(xs.ravel(), ys.ravel()) if mark.path.contains(float(x), float(y))]
-        if len(q) >= N:
-            best = np.array(q)[np.linspace(0, len(q) - 1, N).astype(int)]; break
+        return [(x, y) for x, y in zip(xs.ravel(), ys.ravel()) if mark.path.contains(float(x), float(y))]
+    # the largest spacing that still seats every cell, so few seats stay empty
+    step = next(k for k in np.arange(16, 4, -.1) if len(inside(k)) >= N)
+    step = next(k for k in np.arange(step + .1, step - .005, -.01) if len(inside(k)) >= N)
+    q = inside(step); best = np.array(q)[np.linspace(0, len(q) - 1, N).astype(int)]
     src = flow_at(T_HOME)
     dst = np.empty_like(best)
     so = np.argsort(src[:, 0]); do = np.argsort(best[:, 0], kind="stable")
@@ -441,10 +456,10 @@ def picture(i, samples=4):
     words(can, t)
     if t > 15:
         _, _, mark = home(); ink(can, mark.path, ease(t, 15.0, 15.25))
-        tag = [("Experiencias inmersivas", 1040), ("y sistemas en tiempo real", 1095)] if V else \
-              [("Experiencias inmersivas y sistemas en tiempo real", 745)]
+        tag = [("Experiencias inmersivas", 1165), ("y sistemas en tiempo real", 1220)] if V else \
+              [("Experiencias inmersivas y sistemas en tiempo real", 795)]
         for text, y in tag: ink(can, shape(MONO, text).place(40, W / 2, y, align=.5, center_ink=not V).path, ease(t, 15.4, 15.75))
-        b = shape(MONO, "arteknov.com").place(40, W / 2, 1190 if V else 815, align=.5, center_ink=True)
+        b = shape(MONO, "arteknov.com").place(40, W / 2, 1315 if V else 865, align=.5, center_ink=True)
         ink(can, b.path, ease(t, 15.9, 16.2), GREEN)
     return surf[..., :3].copy()
 
