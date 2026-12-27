@@ -1,0 +1,6 @@
+out/
+frames/
+__pycache__/
+# Obra y motor de Arteknov: material privado, no se publica aquí
+obra/
+motor.js

@@ -1,0 +1,15 @@
+// node render.js v|h salida.mp4 [fps]   ·   node render.js v|h --hoja salida.png t t t
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),http=require('http'),{spawn,execFileSync}=require('child_process');
+const [fmt,out,...r]=process.argv.slice(2),D=20,W=fmt==='v'?1080:1920,H=fmt==='v'?1920:1080,NF={};
+for(const n of['fuga','organismo','tunel','cauce']){const d=`${__dirname}/frames/${n}`;if(!fs.existsSync(d)){fs.mkdirSync(d,{recursive:true});execFileSync('ffmpeg',['-v','error','-i',`${__dirname}/obra/${n}.mp4`,'-q:v','2',d+'/%04d.jpg'])}
+ const dur=+execFileSync('ffprobe',['-v','error','-show_entries','format=duration','-of','csv=p=0',`${__dirname}/obra/${n}.mp4`]);NF[n]={n:fs.readdirSync(d).length,v:Math.max(1,Math.round(D/dur))}}
+const srv=http.createServer((q,s)=>{const f=path.join(__dirname,decodeURI(q.url.split('?')[0]));if(!f.startsWith(__dirname)||!fs.existsSync(f)){s.writeHead(404);return s.end()}s.writeHead(200,{'Content-Type':{'.html':'text/html','.js':'text/javascript','.svg':'image/svg+xml','.jpg':'image/jpeg','.otf':'font/otf'}[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(s)});
+const abre=async()=>{const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}),p=await b.newPage({viewport:{width:W,height:H}});p.on('pageerror',e=>console.error(String(e)));p.on('console',m=>m.type()==='error'&&console.error(m.text()));await p.goto(`http://127.0.0.1:${srv.address().port}/film.html#${fmt}`);await p.evaluate(n=>listo(n),NF);return{b,p}};
+const foto=async(p,t,o)=>{await p.evaluate(t=>cuadro(t),t);return p.screenshot(o)};
+srv.listen(0,'127.0.0.1',async()=>{try{
+ if(out==='--hoja'){const {b,p}=await abre();const t0=Date.now();fs.mkdirSync(r[0],{recursive:true});for(const t of r.slice(1))await foto(p,+t,{path:`${r[0]}/${fmt}_${String(t).padStart(5,'0')}.png`});console.log(NF,'ms/cuadro',(Date.now()-t0)/(r.length-1));await b.close()}
+ else{const fps=+r[0]||30,N=D*fps,k=4,ff=spawn('ffmpeg',['-y','-v','error','-f','image2pipe','-c:v','mjpeg','-framerate',fps,'-i','-','-vf','scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1','-c:v','libx264','-preset','medium','-crf','17','-threads','2','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-color_range','tv','-movflags','+faststart',out],{stdio:['pipe','inherit','inherit']});
+  const ps=await Promise.all(Array.from({length:k},abre)),q=new Map();let sig=0,esc=0;
+  await Promise.all(ps.map(async({b,p})=>{for(;;){const i=sig++;if(i>=N)break;q.set(i,await foto(p,i/fps,{type:'jpeg',quality:97}));while(q.has(esc)){const d=q.get(esc);q.delete(esc++);if(!ff.stdin.write(d))await new Promise(r=>ff.stdin.once('drain',r));if(esc%100===0)console.log(esc,'/',N)}}await b.close()}));
+  while(q.has(esc)){ff.stdin.write(q.get(esc));q.delete(esc++)}ff.stdin.end();const c=await new Promise(r=>ff.on('close',r));if(c||esc!==N)throw Error('faltan cuadros '+esc)}
+ }catch(e){console.error(e);process.exitCode=1}srv.close()});
