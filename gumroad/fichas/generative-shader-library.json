@@ -1,0 +1,11 @@
+{
+  "producto": "Generative Shader Library",
+  "portada": {"titulo": "Shader Library", "linea": "Diez shaders para visuales en vivo", "encuadre": "50% 50%"},
+  "contenido": [
+    {"nombre": "Shaders .fs", "patrones": ["*.fs"], "cantidad": 10},
+    {"nombre": "Patches de Resolume Wire", "patrones": ["*.wire"], "cantidad": 10},
+    {"nombre": "Guía", "patrones": ["*guia*", "*guía*", "*guide*", "*leeme*", "*léeme*", "*readme*"]},
+    {"nombre": "Licencia", "patrones": ["*licencia*", "*license*"]}
+  ],
+  "a_mano": ["Abrir un shader en VDMX, Resolume Arena y MadMapper"]
+}

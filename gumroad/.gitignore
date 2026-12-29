@@ -1,0 +1,5 @@
+# Productos sin publicar, ZIP y obra: material privado
+privado/
+salida/
+*.zip
+__pycache__/
