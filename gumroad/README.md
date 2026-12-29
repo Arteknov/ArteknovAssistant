@@ -40,3 +40,13 @@ python3 revisar.py ficha.json producto.zip --portada salida/nombre/portada.png -
 No comprueba que los programas funcionen ni que las traducciones sean correctas; eso va en `a_mano`.
 
 Necesita Python 3, ffmpeg y Node con Playwright. `pdfinfo` es opcional. `python3 prueba.py` comprueba el revisor.
+
+## Reunir todo para probar
+
+```bash
+python3 reunir.py
+```
+
+Busca los productos de `privado/` en tu carpeta personal y en los discos conectados, y los copia en `Arteknov-Pruebas`, en el Escritorio. No toca los originales. Cada ficha necesita `buscar` y `extensiones`.
+
+`PRUEBAS.csv` tiene una columna para Mac y otra para Windows. Para la segunda vuelta se copia la carpeta completa a la computadora con Windows.

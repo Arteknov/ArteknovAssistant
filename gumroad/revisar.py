@@ -44,8 +44,14 @@ def coincide(nombre, patrones):
 
 
 def sonda(f):
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(f)], capture_output=True, text=True)
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(f)], capture_output=True, text=True, encoding="utf-8")
     return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
+
+
+def tamano(f):
+    s = sonda(f)
+    v = next((x for x in s["streams"] if x["codec_type"] == "video"), None) if s else None
+    return f"{v['width']}x{v['height']}" if v else None
 
 
 def salto(f):
@@ -127,6 +133,9 @@ def revisa(a, ficha, inf):
                 ok = len(hay) == n if n is not None else len(hay) >= minimo
                 pide = n if n is not None else f"al menos {minimo}"
                 inf.comprueba(ok, f"{g['nombre']}: {len(hay)}", f"{g['nombre']}: hay {len(hay)}, la ficha promete {pide}")
+                for res, pide in g.get("resoluciones", {}).items():
+                    n = sum(tamano(raiz / h) == res for h in hay)
+                    inf.comprueba(n == pide, f"{g['nombre']} en {res}: {n}", f"{g['nombre']} en {res}: hay {n}, la ficha promete {pide}")
                 if g.get("medios"):
                     for h in hay: medios(inf, raiz / h, h, g["medios"])
             for i in archivos:
@@ -147,7 +156,7 @@ def revisa(a, ficha, inf):
                     if subprocess.run(["pdfinfo", str(raiz / i.filename)], capture_output=True).returncode: inf.mal(f"{i.filename}: el PDF no abre")
             if a.abrir:
                 paginas = [i.filename for i in archivos if i.filename.lower().endswith((".html", ".htm"))]
-                r = subprocess.run(["node", str(Path(__file__).with_name("abrir.js")), str(raiz), *paginas], capture_output=True, text=True)
+                r = subprocess.run(["node", str(Path(__file__).with_name("abrir.js")), str(raiz), *paginas], capture_output=True, text=True, encoding="utf-8")
                 if r.returncode: inf.mal(f"No se pudieron abrir los HTML: {r.stderr.strip()[-200:]}")
                 else:
                     for p in json.loads(r.stdout):
@@ -156,6 +165,7 @@ def revisa(a, ficha, inf):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"): sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("ficha", nargs="?"); p.add_argument("zip")
     p.add_argument("--portada"); p.add_argument("--abrir", action="store_true"); p.add_argument("--inventario", action="store_true")
